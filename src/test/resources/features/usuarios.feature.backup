@@ -1,0 +1,224 @@
+Feature: Gestión de usuarios
+
+  Background:
+    * url baseUrl
+    * def usuarioSchema = read('classpath:schemas/usuario-schema.json')
+
+  Scenario: Obtener la lista de usuarios
+
+    Given path 'usuarios'
+    When method GET
+    Then status 200
+    And match response.quantidade == '#number'
+    And match response.usuarios == '#array'
+    And match each response.usuarios contains usuarioSchema
+      
+
+  Scenario: Registrar un nuevo usuario
+
+    * def random = new Date().getTime()
+
+    Given path 'usuarios'
+    And request
+    """
+    {
+      "nome": "Usuario QA",
+      "email": "#('usuario' + random + '@qa.com')",
+      "password": "123456",
+      "administrador": "true"
+    }
+    """
+    When method POST
+    Then status 201
+    And match response.message == 'Cadastro realizado com sucesso'
+    And match response._id == '#string'
+
+
+  Scenario: Buscar usuario por ID existente
+
+    * def random = new Date().getTime()
+
+    Given path 'usuarios'
+    And request
+      """
+      {
+        "nome": "Usuario Consulta",
+        "email": "#('consulta' + random + '@qa.com')",
+        "password": "123456",
+        "administrador": "true"
+      }
+      """
+    When method POST
+    Then status 201
+    And def userId = response._id
+
+    Given path 'usuarios', userId
+    When method GET
+    Then status 200
+    And match response.nome == 'Usuario Consulta'
+    And match response.email == '#string'
+    And match response.password == '123456'
+    And match response.administrador == 'true'
+    And match response._id == userId
+
+
+  Scenario: Actualizar usuario existente
+
+    * def random = new Date().getTime()
+
+    Given path 'usuarios'
+    And request
+      """
+      {
+        "nome": "Usuario Antes",
+        "email": "#('actualizar' + random + '@qa.com')",
+        "password": "123456",
+        "administrador": "true"
+      }
+      """
+    When method POST
+    Then status 201
+    And def userId = response._id
+
+
+    Given path 'usuarios', userId
+    And request
+      """
+      {
+        "nome": "Usuario Actualizado",
+        "email": "#('actualizado' + random + '@qa.com')",
+        "password": "654321",
+        "administrador": "false"
+      }
+      """
+    When method PUT
+    Then status 200
+    And match response.message == 'Registro alterado com sucesso'
+
+
+    Given path 'usuarios', userId
+    When method GET
+    Then status 200
+    And match response.nome == 'Usuario Actualizado'
+    And match response.password == '654321'
+    And match response.administrador == 'false'
+
+
+  Scenario: Eliminar usuario existente
+
+    * def random = new Date().getTime()
+
+    Given path 'usuarios'
+    And request
+      """
+      {
+        "nome": "Usuario Eliminar",
+        "email": "#('eliminar' + random + '@qa.com')",
+        "password": "123456",
+        "administrador": "true"
+      }
+      """
+    When method POST
+    Then status 201
+    And def userId = response._id
+
+
+    Given path 'usuarios', userId
+    When method DELETE
+    Then status 200
+    And match response.message == 'Registro excluído com sucesso'
+
+
+    Given path 'usuarios', userId
+    When method GET
+    Then status 400
+    And match response.message == 'Usuário não encontrado'
+
+
+  Scenario: No registrar usuario con email repetido
+
+    * def random = new Date().getTime()
+    * def emailRepetido = 'repetido' + random + '@qa.com'
+
+    Given path 'usuarios'
+    And request
+      """
+      {
+        "nome": "Usuario Repetido",
+        "email": "#(emailRepetido)",
+        "password": "123456",
+        "administrador": "true"
+      }
+      """
+    When method POST
+    Then status 201
+
+    Given path 'usuarios'
+    And request
+      """
+      {
+        "nome": "Usuario Repetido Dos",
+        "email": "#(emailRepetido)",
+        "password": "123456",
+        "administrador": "true"
+      }
+      """
+    When method POST
+    Then status 400
+    And match response.message == 'Este email já está sendo usado'
+
+
+  Scenario: No buscar usuario con ID inexistente
+
+    Given path 'usuarios', '0000000000000000'
+    When method GET
+    Then status 400
+    And match response.message == 'Usuário não encontrado'
+
+  Scenario: No actualizar usuario con email ya registrado
+
+    * def random = new Date().getTime()
+    * def emailExistente = 'existente' + random + '@qa.com'
+
+    Given path 'usuarios'
+    And request
+      """
+      {
+        "nome": "Usuario Existente",
+        "email": "#(emailExistente)",
+        "password": "123456",
+        "administrador": "true"
+      }
+      """
+    When method POST
+    Then status 201
+
+
+    Given path 'usuarios'
+    And request
+      """
+      {
+        "nome": "Usuario Para Actualizar",
+        "email": "#('actualizar-email' + random + '@qa.com')",
+        "password": "123456",
+        "administrador": "true"
+      }
+      """
+    When method POST
+    Then status 201
+    And def userId = response._id
+
+
+    Given path 'usuarios', userId
+    And request
+      """
+      {
+        "nome": "Usuario Actualizado",
+        "email": "#(emailExistente)",
+        "password": "654321",
+        "administrador": "false"
+      }
+      """
+    When method PUT
+    Then status 400
+    And match response.message == 'Este email já está sendo usado'
